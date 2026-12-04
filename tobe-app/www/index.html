@@ -182,6 +182,19 @@ body.edfull #pgEd{position:fixed;inset:0;z-index:40;overflow:hidden;background:#
 .v3err{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);padding:24px;text-align:center;color:#a3abb5;font-size:15px}
 .v3top{position:absolute;left:0;right:0;top:calc(122px + env(safe-area-inset-top,0px));display:flex;justify-content:center;z-index:6;pointer-events:none;padding:0 12px}
 .v3top select{pointer-events:auto;appearance:none;-webkit-appearance:none;width:auto;min-width:190px;max-width:100%;margin:0;background:rgba(38,39,42,.92) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3abb5' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/18px;color:#eceff3;border:1px solid #3d4046;border-radius:999px;padding:11px 40px 11px 18px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.v3render{position:absolute;right:12px;top:calc(178px + env(safe-area-inset-top,0px));z-index:6;height:46px;border-radius:999px;padding:0 16px 0 13px;display:flex;align-items:center;gap:7px;font:600 14px/1 inherit;background:rgba(38,39,42,.92);color:#eceff3;border:1px solid #3d4046;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
+.v3render svg{width:20px;height:20px;flex:none}
+html.viewer .v3render{top:calc(12px + env(safe-area-inset-top,0px))}
+html.verr .v3render{display:none!important}
+#rdBox{position:fixed;inset:0;z-index:2147483000;background:rgba(10,10,12,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px;color:#eceff3;font:16px/1.4 system-ui,-apple-system,sans-serif}
+#rdBox[hidden]{display:none}
+#rdBox img{max-width:100%;max-height:calc(100% - 130px);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.6);object-fit:contain}
+#rdBox .rdm{font-weight:600;text-align:center}
+#rdBox .rdb{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#rdBox button{font:inherit;padding:12px 18px;border-radius:10px;border:1px solid #3d4046;background:#26272a;color:#eceff3;cursor:pointer}
+#rdBox button.pr{background:#ffab00;color:#1b1c1e;border-color:#ffab00;font-weight:700}
+#rdBox .rdsp{width:34px;height:34px;border:3px solid #3d4046;border-top-color:#ffab00;border-radius:50%;animation:rdspin 1s linear infinite}
+@keyframes rdspin{to{transform:rotate(360deg)}}
 .v3gain{position:absolute;left:12px;bottom:calc(62px + env(safe-area-inset-bottom,0px));width:calc(100% - 208px);min-width:130px;height:48px;z-index:5;display:flex;align-items:center;gap:10px;padding:0 16px;background:rgba(38,39,42,.92);border:1px solid #3d4046;border-radius:999px;color:#a3abb5;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .v3gain svg{width:22px;height:22px;flex:none}
 .v3gain input{flex:1;min-width:0;width:100%;margin:0;accent-color:#4aa3ff;background:transparent}
@@ -305,6 +318,11 @@ html.viewer .vlang{display:inline-flex;position:fixed;left:12px;bottom:calc(12px
     "Бөлісу / сақтау": "Поделиться / сохранить",
     "Көшіру": "Копировать",
     "Жабу ✓": "Готово ✓",
+    "Рендер жасалуда…": "Рендер создаётся…",
+    "Рендер дайын": "Рендер готов",
+    "Рендер жасау мүмкін болмады": "Не удалось создать рендер",
+    "Сақтау / бөлісу": "Сохранить / поделиться",
+    "Суретті сақтау қатесі": "Ошибка сохранения изображения",
     "Жабу": "Закрыть",
     "Жоқ": "Нет",
     "Иә, өшіру": "Да, удалить",
@@ -1423,6 +1441,7 @@ setInterval(check, 5 * 60 * 1000);
 <div class="v3" id="v3"><div class="dpad"><span></span><button type="button" data-k="w" aria-label="Алға"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button><span></span><button type="button" data-k="a" aria-label="Солға"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" data-k="s" aria-label="Артқа"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><button type="button" data-k="d" aria-label="Оңға"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
 <div class="v3top"><select id="v3room" aria-label="Бөлме"></select></div>
 <button type="button" class="v3share" id="v3share" aria-label="Бөлісу"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+<button type="button" class="v3render" id="v3render" aria-label="Рендер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg>Рендер</button>
 <label class="v3gain" for="v3gain" title="Жарық қарқыны"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><input id="v3gain" type="range" min="0" max="100" step="5" aria-label="Жарық қарқыны"></label>
 <div class="v3hint">Айналдыру: сүйреңіз · жүру: W A S D (немесе батырмалар)</div>
 </div>
@@ -2534,7 +2553,7 @@ function init3D(){
 }
 /* Нүктелік жарық көздері: бір пиксельге есептеу жарық санына тура пропорционал, сондықтан жалпы саны 8-ден аспайды.
    Жарық күші userData.b ішінде сақталады, ползунок сахнаны қайта құрмай-ақ intensity-ді өзгертеді (applyGain). */
-function pLight(g,col,I,dist,x,y,z,gk){var L=new THREE.PointLight(col,I*gk,dist);L.userData.b=I;L.position.set(x,y,z);g.add(L);return L}
+function pLight(g,col,I,dist,x,y,z,gk,dn){var L=new THREE.PointLight(col,I*gk,dist);L.userData.b=I;L.userData.dn=!!dn;L.position.set(x,y,z);g.add(L);return L}
 function applyGain(){
   if(!T3.grp)return;var gk=(S.gain===undefined?40:S.gain)/100;
   T3.grp.traverse(function(o){
@@ -2576,7 +2595,7 @@ function addTracks3D(r,g,h,gk,LB){
         var dome=new THREE.Mesh(domeG,bodyM);dome.position.set(hx,rimY,-hy);g.add(dome);
         var bulb=new THREE.Mesh(bulbG,lmat);bulb.position.set(hx,rimY+.03,-hy);g.add(bulb);
         var disc=new THREE.Mesh(discG,lmat);disc.position.set(hx,rimY-.003,-hy);g.add(disc);
-        if(!pl&&LB.t>0&&k===(nh>>1)){pl=1;LB.t--;pLight(g,0xfff3e0,.55*LB.tb,6,hx,rimY-.15,-hy,gk)}
+        if(!pl&&LB.t>0&&k===(nh>>1)){pl=1;LB.t--;pLight(g,0xfff3e0,.55*LB.tb,6,hx,rimY-.15,-hy,gk,true)}
       }
     }
   });
@@ -2590,13 +2609,13 @@ function build3D(){
   var g=T3.grp,h=r.h||2.6,poly=r.poly,mt=S.cat[r.m]||S.cat[0],nm=(mt.n||"").toLowerCase();
   var rough=/глян|gloss|лак/.test(nm)?.12:/сатин|satin/.test(nm)?.45:.92;
   var shape=new THREE.Shape(poly.map(function(p){return new THREE.Vector2(p.x,p.y)}));
-  g.add(new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x9c8f7d,roughness:.8,side:THREE.DoubleSide})));
-  g.add(new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,h,0),new THREE.MeshStandardMaterial({color:new THREE.Color(r.color||"#ffffff"),roughness:rough,metalness:rough<.2?.25:0,side:THREE.DoubleSide})));
+  var flM=new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x9c8f7d,roughness:.8,side:THREE.DoubleSide}));flM.userData.role="floor";g.add(flM);
+  var ceM=new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,h,0),new THREE.MeshStandardMaterial({color:new THREE.Color(r.color||"#ffffff"),roughness:rough,metalness:rough<.2?.25:0,side:THREE.DoubleSide}));ceM.userData.role="ceil";ceM.userData.rough=rough;g.add(ceM);
   var wm=new THREE.MeshStandardMaterial({color:0xf1ede6,roughness:.95,side:THREE.DoubleSide});
   for(var i=0;i<poly.length;i++){
     var a=poly[i],b=poly[(i+1)%poly.length],gm=new THREE.BufferGeometry();
     gm.setAttribute("position",new THREE.Float32BufferAttribute([a.x,0,-a.y,b.x,0,-b.y,b.x,h,-b.y,a.x,0,-a.y,b.x,h,-b.y,a.x,h,-a.y],3));
-    gm.computeVertexNormals();g.add(new THREE.Mesh(gm,wm));
+    gm.computeVertexNormals();var wlM=new THREE.Mesh(gm,wm);wlM.userData.role="wall";g.add(wlM);
   }
   var gk=(S.gain===undefined?40:S.gain)/100;
   g.add(new THREE.AmbientLight(0xffffff,.45));g.add(new THREE.HemisphereLight(0xffffff,0x887766,.5));
@@ -2612,7 +2631,7 @@ function build3D(){
       var hole=new THREE.Mesh(holeG,holeM);hole.position.set(p.x,h-.031,-p.y);g.add(hole);
       var lens=new THREE.Mesh(lensG,lensM);lens.position.set(p.x,h-.0325,-p.y);g.add(lens);
     }
-    if(LB.s<LB.maxS&&(p.ch||i%LB.step===0)){LB.s++;pLight(g,0xfff3e0,(p.ch?.9:.55)*LB.boost,7,p.x,h-.15,-p.y,gk)}
+    if(LB.s<LB.maxS&&(p.ch||i%LB.step===0)){LB.s++;pLight(g,0xfff3e0,(p.ch?.9:.55)*LB.boost,7,p.x,h-.15,-p.y,gk,!p.ch)}
   });
   var gmat=new THREE.MeshBasicMaterial({color:0xffc977}),ghalo=new THREE.MeshBasicMaterial({color:0xffb347,transparent:true,opacity:.28*gk,side:THREE.DoubleSide});ghalo.userData.gk={k:.28,cap:9};
   (r.gl||[]).forEach(function(sg,si){
@@ -2646,6 +2665,127 @@ function build3D(){
   if(!T3.pos||T3.built!==T3.ri||!pointInPoly(poly,T3.pos.x,-T3.pos.z)){T3.pos={x:c.x,y:ey,z:-c.y};T3.yaw=0;T3.pitch=.1}
   T3.pos.y=ey;T3.built=T3.ri;T3.dirty=true;
 }
+/* ---- РЕНДЕР: ағымдағы көріністі жоғары сапамен бір кадр етіп салу (көлеңке, шағылыс, ACES, жұмсақ жарқыл) ---- */
+var RD={busy:false,url:"",blob:null,cfg:{exp:1,pl:2,amb:.06,hemi:.1,envW:.12,envF:.5,ang:1.05,pen:.7}};
+function rdEnvScene(){
+  var s=new THREE.Scene();
+  s.add(new THREE.Mesh(new THREE.BoxGeometry(24,10,24),new THREE.MeshBasicMaterial({side:THREE.BackSide,color:0x5d6168})));
+  var pm=new THREE.MeshBasicMaterial({color:0xffffff});pm.color.setScalar(9);
+  [[-5,0],[5,0],[0,-5],[0,5],[0,0]].forEach(function(q){var m=new THREE.Mesh(new THREE.PlaneGeometry(3.2,3.2).rotateX(Math.PI/2),pm);m.position.set(q[0],4.9,q[1]);s.add(m)});
+  return s;
+}
+function rdBox(){
+  var b=$("rdBox");if(b)return b;
+  b=document.createElement("div");b.id="rdBox";b.hidden=true;b.setAttribute("role","dialog");b.setAttribute("aria-modal","true");
+  b.innerHTML='<div class="rdsp" id="rdSp"></div><div class="rdm" id="rdMsg"></div><img id="rdImg" alt="Рендер" hidden><div class="rdb"><button type="button" class="pr" id="rdSave" hidden>Сақтау / бөлісу</button><button type="button" id="rdClose">Жабу</button></div>';
+  document.body.appendChild(b);
+  $("rdClose").addEventListener("click",rdClose);
+  $("rdSave").addEventListener("click",rdSave);
+  return b;
+}
+function rdClose(){var b=$("rdBox");if(b)b.hidden=true;if(RD.url){try{URL.revokeObjectURL(RD.url)}catch(e){}RD.url=""}RD.blob=null;$("rdImg").removeAttribute("src")}
+function rdUI(state,msg){
+  var b=rdBox();b.hidden=false;
+  $("rdSp").hidden=state!=="busy";
+  $("rdMsg").textContent=state==="busy"?"Рендер жасалуда…":state==="ok"?"Рендер дайын":(msg||"Рендер жасау мүмкін болмады");
+  $("rdImg").hidden=state!=="ok";$("rdSave").hidden=state!=="ok";
+}
+function rdSave(){
+  var out=RD.cv;if(!out)return;
+  var Cap=window.Capacitor,P=Cap&&Cap.Plugins;
+  if(Cap&&Cap.isNativePlatform&&Cap.isNativePlatform()&&P&&P.Filesystem&&P.Share){
+    var b64=out.toDataURL("image/jpeg",.92).split("base64,")[1];
+    P.Filesystem.writeFile({path:"Tobe-render.jpg",data:b64,directory:"CACHE"}).then(function(r){return P.Share.share({title:"Рендер",url:r.uri,dialogTitle:"Рендер"})}).catch(function(err){if(!err||!/cancel/i.test(String(err.message||err)))alert("Суретті сақтау қатесі")});
+    return;
+  }
+  var blob=RD.blob;if(!blob)return;
+  var f=null;try{f=new File([blob],"Tobe-render.jpg",{type:"image/jpeg"})}catch(e){}
+  if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:"Рендер"}).catch(function(){});return}
+  var a=document.createElement("a");a.href=RD.url;a.download="Tobe-render.jpg";document.body.appendChild(a);a.click();a.remove();
+}
+function renderHQ(){
+  if(RD.busy||!T3.ready||!T3.pos||!S.rooms[T3.ri])return;
+  RD.busy=true;rdUI("busy");
+  setTimeout(function(){
+    var err=null;
+    try{rdDo()}catch(e){err=e;try{console.error(e)}catch(x){}}
+    RD.busy=false;
+    if(err)rdUI("err");
+  },80);
+}
+function rdDo(){
+  var FW=1600,FH=900,SS=1.5,rw=Math.round(FW*SS),rh=Math.round(FH*SS);
+  var cv=document.createElement("canvas");
+  var R=new THREE.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});
+  var gl=R.getContext(),mx=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)||2048,gl.getParameter(gl.MAX_TEXTURE_SIZE)||2048);
+  if(rw>mx){rw=mx;rh=Math.round(rw*FH/FW)}
+  R.setPixelRatio(1);R.setSize(rw,rh,false);
+  R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=RD.cfg.exp;
+  R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+  var sc=new THREE.Scene();sc.background=new THREE.Color(0x1b1c1e);
+  var lamps=[],grp=T3.grp.clone(true),disp=[],ceil=null,pmrem=new THREE.PMREMGenerator(R),rts=[];
+  grp.traverse(function(o){
+    if(o.material&&!Array.isArray(o.material)){o.material=o.material.clone();disp.push(o.material)}
+  });
+  sc.add(grp);
+  var env=pmrem.fromScene(rdEnvScene(),.04);rts.push(env);sc.environment=env.texture;
+  grp.traverse(function(o){
+    var role=o.userData&&o.userData.role;
+    if(o.isAmbientLight)o.intensity=RD.cfg.amb;
+    else if(o.isHemisphereLight)o.intensity=RD.cfg.hemi;
+    else if(o.isPointLight)lamps.push(o);
+    else if(o.isMesh){
+      var m=o.material;
+      if(role==="ceil"){ceil=o;o.receiveShadow=true}
+      else if(role==="floor"||role==="wall"){o.receiveShadow=true;if(m.isMeshStandardMaterial)m.envMapIntensity=RD.cfg.envW}
+      else if(m&&m.isMeshStandardMaterial){o.castShadow=true;o.receiveShadow=true;m.envMapIntensity=RD.cfg.envF}
+    }
+  });
+  /* ендірме шамдар төмен қарай конуспен жарқырайды (нүктелік жарық төбені де жарықтандырып жіберер еді) */
+  lamps.forEach(function(L){
+    var par=L.parent,Z;
+    if(L.userData.dn){
+      Z=new THREE.SpotLight(L.color,L.intensity*RD.cfg.pl,L.distance||7,RD.cfg.ang,RD.cfg.pen,1);
+      Z.position.copy(L.position);var tg=new THREE.Object3D();tg.position.set(L.position.x,0,L.position.z);Z.target=tg;par.add(tg);
+    }else{Z=new THREE.PointLight(L.color,L.intensity*RD.cfg.pl*.8,L.distance||7);Z.position.copy(L.position)}
+    Z.castShadow=true;Z.shadow.mapSize.set(1024,1024);Z.shadow.bias=-.0005;Z.shadow.normalBias=.03;Z.shadow.camera.near=.05;Z.shadow.camera.far=L.distance||8;
+    par.add(Z);par.remove(L);
+  });
+  /* жылтыр / сатин төбе: бөлменің өз шағылысы (кубтық карта) */
+  if(ceil&&ceil.userData.rough<.6){
+    var cm=ceil.material,bb=new THREE.Box3().setFromObject(grp),cx=(bb.min.x+bb.max.x)/2,cz=(bb.min.z+bb.max.z)/2,hh=bb.max.y;
+    var crt=new THREE.WebGLCubeRenderTarget(256,{format:THREE.RGBFormat,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});rts.push(crt);
+    var cc=new THREE.CubeCamera(.05,60,crt);cc.position.set(cx,hh-.35,cz);sc.add(cc);
+    ceil.visible=false;cc.update(R,sc);ceil.visible=true;
+    var pe=pmrem.fromCubemap(crt.texture);rts.push(pe);
+    cm.envMap=pe.texture;cm.envMapIntensity=ceil.userData.rough<.2?.7:.45;cm.needsUpdate=true;
+  }else if(ceil&&ceil.material.isMeshStandardMaterial)ceil.material.envMapIntensity=.3;
+  var cam=new THREE.PerspectiveCamera(62,rw/rh,.05,60);
+  cam.position.copy(T3.cam.position);cam.rotation.order="YXZ";cam.rotation.set(T3.pitch,T3.yaw,0);
+  R.render(sc,cam);
+  var out=document.createElement("canvas");out.width=FW;out.height=FH;
+  var cx2=out.getContext("2d");cx2.imageSmoothingEnabled=true;cx2.imageSmoothingQuality="high";cx2.drawImage(cv,0,0,FW,FH);
+  /* жұмсақ жарқыл (bloom): тек canvas filter қолдайтын браузерлерде */
+  try{
+    if("filter" in cx2){
+      var sw=Math.round(FW/4),sh=Math.round(FH/4),bl=document.createElement("canvas");bl.width=sw;bl.height=sh;
+      var bc=bl.getContext("2d");bc.filter="brightness(.62) contrast(3.2) blur(4px)";bc.drawImage(out,0,0,sw,sh);
+      cx2.globalCompositeOperation="screen";cx2.globalAlpha=.6;cx2.drawImage(bl,0,0,FW,FH);cx2.globalAlpha=1;cx2.globalCompositeOperation="source-over";
+    }
+  }catch(e){}
+  var vg=cx2.createRadialGradient(FW/2,FH/2,FH*.42,FW/2,FH/2,FW*.72);vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.30)");cx2.fillStyle=vg;cx2.fillRect(0,0,FW,FH);
+  /* тазалау */
+  disp.forEach(function(m){m.dispose()});rts.forEach(function(t){t.dispose()});pmrem.dispose();R.dispose();
+  try{R.forceContextLoss()}catch(e){}
+  RD.cv=out;
+  out.toBlob(function(bl2){
+    if(!bl2){rdUI("err");return}
+    if(RD.url){try{URL.revokeObjectURL(RD.url)}catch(e){}}
+    RD.blob=bl2;RD.url=URL.createObjectURL(bl2);
+    $("rdImg").src=RD.url;rdUI("ok");
+  },"image/jpeg",.92);
+}
+$("v3render").addEventListener("click",renderHQ);
 /*CLEAN-BEGIN*/
 function cleanRoom(o){
   if(!o||typeof o!=="object")return null;
