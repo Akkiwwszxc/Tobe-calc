@@ -36,8 +36,35 @@ jobs:
         working-directory: ${{ steps.p.outputs.dir }}
       - run: npx cap sync android
         working-directory: ${{ steps.p.outputs.dir }}
-      - run: chmod +x gradlew && ./gradlew assembleDebug
+      - name: Fixed signing key (so updates install over the old app)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p ~/.android
+            echo "$KS" | base64 -d > ~/.android/debug.keystore
+            keytool -list -keystore ~/.android/debug.keystore -storepass android | tail -2
+          else
+            echo "::error::ANDROID_KEYSTORE_B64 secret is not set - the APK would get a new signature on every build"
+            exit 1
+          fi
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/package.json') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Build APK (retries if Maven Central answers 429)
         working-directory: ${{ steps.p.outputs.dir }}/android
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3 4; do
+            ./gradlew assembleDebug --no-daemon && exit 0
+            echo "Attempt $i failed, waiting $((i*45))s before retry"
+            sleep $((i*45))
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: tobe-apk
