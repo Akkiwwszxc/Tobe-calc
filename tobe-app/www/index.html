@@ -323,6 +323,23 @@ html.viewer .vlang{display:inline-flex;position:fixed;left:12px;bottom:calc(12px
     "Рендер жасау мүмкін болмады": "Не удалось создать рендер",
     "Сақтау / бөлісу": "Сохранить / поделиться",
     "Суретті сақтау қатесі": "Ошибка сохранения изображения",
+    "Лазерлік өлшегіш": "Лазерный дальномер",
+    "Күйі:": "Статус:",
+    "Қосылмаған": "Не подключён",
+    "Қосылып жатыр…": "Подключение…",
+    "Қосылды": "Подключён",
+    "Bluetooth қосылмады": "Не удалось подключиться по Bluetooth",
+    "Қосылу": "Подключить",
+    "Ажырату": "Отключить",
+    "Басқа құрылғы": "Другое устройство",
+    "Таңдалған жолға": "В выбранное поле",
+    "Қабырғалар ретімен": "По стенам по очереди",
+    "Өлшегіште өлшеу түймесін басыңыз": "Нажмите кнопку измерения на дальномере",
+    "Журнал": "Журнал",
+    "Бұл режим әлі қолдау таппайды (тек қашықтық)": "Этот режим пока не поддерживается (только расстояние)",
+    "Ені": "Ширина",
+    "Кесік ұзындығы": "Длина выреза",
+    "Кесік ені": "Ширина выреза",
     "Жабу": "Закрыть",
     "Жоқ": "Нет",
     "Иә, өшіру": "Да, удалить",
@@ -2786,6 +2803,229 @@ function rdDo(){
   },"image/jpeg",.92);
 }
 $("v3render").addEventListener("click",renderHQ);
+/* ===== BLE: FNIRSI IR40 лазерлік өлшегіш (тек Android қосымшасы) ===== */
+var BT={st:"off",mode:"fill",tgt:null,selSeen:null,buf:[],bufT:0,last:null,lastT:0,lastV:0,log:[],id:null,user:false,tries:0,hs:null,hl:[],unsup:0};
+var BTU={S:"0000ee01-0000-1000-8000-00805f9b34fb",N:"0000ee02-0000-1000-8000-00805f9b34fb",W:"0000ee03-0000-1000-8000-00805f9b34fb"};
+var BT_HS="00 07 02 07 0e 00 00 00 00";
+function btLS(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}return null}
+function btPlug(){
+  var C=window.Capacitor;if(!C||!C.isNativePlatform||!C.isNativePlatform())return null;
+  if(C.getPlatform&&C.getPlatform()!=="android")return null;
+  var P=C.Plugins&&C.Plugins.BluetoothLe;
+  if(!P&&C.registerPlugin){try{P=C.registerPlugin("BluetoothLe")}catch(e){}}
+  return P||null;
+}
+function btBytes(s){
+  if(Array.isArray(s))return s.slice();
+  var h=String(s||"").replace(/[^0-9a-fA-F]/g,""),o=[];
+  for(var i=0;i+1<h.length;i+=2)o.push(parseInt(h.substr(i,2),16));
+  return o;
+}
+function btHex(a){return a.map(function(b){return(b<16?"0":"")+b.toString(16)}).join(" ")}
+function btLog(s){BT.log.push(s);if(BT.log.length>40)BT.log.shift();var l=$("btLog");if(l&&!l.hidden)l.textContent=BT.log.slice().reverse().join("\n")}
+/* пакеттерді жинау: [N:2 байт BE][N байт = 7 байттық жазбалар 02 key 14 int32BE] */
+function btFeed(bytes){
+  var now=Date.now();if(now-BT.bufT>1500)BT.buf=[];BT.bufT=now;
+  BT.buf=BT.buf.concat(bytes);
+  var guard=0;
+  while(BT.buf.length>=2&&guard++<60){
+    var N=BT.buf[0]*256+BT.buf[1];
+    if(N<7||N>140||N%7!==0){BT.buf.shift();continue}
+    if(BT.buf.length<2+N)break;
+    var fr=BT.buf.splice(0,2+N).slice(2),recs={},ok=true;
+    for(var i=0;i<N;i+=7){
+      if(fr[i]!==2||fr[i+2]!==0x14){ok=false;break}
+      recs[fr[i+1]]=(fr[i+3]<<24)|(fr[i+4]<<16)|(fr[i+5]<<8)|fr[i+6];
+    }
+    if(ok)btFrame(recs,fr);else btLog("? "+btHex(fr));
+  }
+}
+function btFrame(r,fr){
+  if(r[5]===undefined){return}                                  // heartbeat (keys 06,0a)
+  var raw=Object.keys(r).map(function(k){return"k"+(+k<16?"0":"")+(+k).toString(16)+"="+r[k]}).join(" ");
+  btLog(raw);
+  if((r[1]|0)===0&&(r[6]|0)===0){btMeasure(r[5]/1000);return}
+  BT.unsup++;btToast("Бұл режим әлі қолдау таппайды (тек қашықтық)",true);
+}
+function btMeasure(m){
+  var now=Date.now();
+  if(!(m>=.02&&m<=200))return;
+  if(Math.abs(m-BT.lastV)<1e-9&&now-BT.lastT<350)return;
+  BT.lastV=m;BT.lastT=now;
+  var t=btApply(m);
+  var lv=$("btVal");if(lv)lv.textContent=(+m.toFixed(3)).toString().replace(".",",");
+  try{if(navigator.vibrate)navigator.vibrate(40)}catch(e){}
+  btToast(m,false,t);
+}
+/* ---- мақсатты өріс ---- */
+function btRoom(){return S.rooms[E.i]}
+function btWalls(r){return r.poly.length}
+function btDimKeys(r){return r.dim&&r.dim.s==="l"?["l","w","a","b"]:["l","w"]}
+function btTarget(){
+  var r=btRoom();if(!r)return null;
+  var t=BT.tgt;
+  if(E.sel!=null&&E.sel!==BT.selSeen&&E.sel<btWalls(r)){t={t:"wl",i:E.i,k:E.sel};BT.tgt=t;BT.selSeen=E.sel}
+  if(t&&(t.i!==E.i||(t.t==="wl"&&t.k>=btWalls(r))))t=null;
+  if(!t){
+    t=(r.dim&&btWalls(r)<=6&&(r.poly.length===4||r.dim.s==="l"))?{t:"di",i:E.i,dk:"l"}:{t:"wl",i:E.i,k:0};
+    BT.tgt=t;
+  }
+  return t;
+}
+function btLabel(t){
+  if(!t)return[""];
+  if(t.t==="wl")return["Қабырға"," "+(t.k+1)];
+  return[{l:"Ұзындығы",w:"Ені",a:"Кесік ұзындығы",b:"Кесік ені"}[t.dk]];
+}
+function btApply(m){
+  var t=btTarget();if(!t)return null;
+  var v=Math.round(Math.round(m*1000)/10)/100,r=S.rooms[t.i],used=t,nx=null;
+  if(BT.mode==="next"){
+    if(t.t==="wl")nx={t:"wl",i:t.i,k:(t.k+1)%btWalls(r)};
+    else{var ks=btDimKeys(r),p=ks.indexOf(t.dk);nx={t:"di",i:t.i,dk:ks[(p+1)%ks.length]}}
+  }
+  if(t.t==="wl"){
+    if(nx){E.sel=nx.k;BT.selSeen=nx.k}else{E.sel=t.k;BT.selSeen=t.k}
+    BT.tgt=nx||t;
+    setWall(t.i,t.k,v);
+  }else{
+    BT.tgt=nx||t;
+    if(t.dk==="l")resizeRoom(t.i,v,null);
+    else if(t.dk==="w")resizeRoom(t.i,null,v);
+    else{pushHist(r);r.dim[t.dk]=v;applyShape(t.i)}
+  }
+  btMark();
+  return used;
+}
+function btMark(){
+  var o=document.querySelectorAll(".btt");for(var i=0;i<o.length;i++)o[i].classList.remove("btt");
+  var t=BT.tgt;if(!t||BT.st!=="on")return;
+  var q=t.t==="wl"?'[data-wl="'+t.i+'"][data-wk="'+t.k+'"]':'[data-di="'+t.i+'"][data-dk="'+t.dk+'"]';
+  var e=document.querySelectorAll(q);for(var j=0;j<e.length;j++)e[j].classList.add("btt");
+}
+document.addEventListener("focusin",function(e){
+  var t=e.target,g=t&&t.getAttribute;if(!g)return;
+  var wl=t.getAttribute("data-wl"),di=t.getAttribute("data-di");
+  if(wl!==null){BT.tgt={t:"wl",i:+wl,k:+t.getAttribute("data-wk")};BT.selSeen=E.sel;btMark()}
+  else if(di!==null){var dk=t.getAttribute("data-dk");if(dk&&dk!=="s"){BT.tgt={t:"di",i:+di,dk:dk};btMark()}}
+});
+document.addEventListener("click",function(e){
+  var b=e.target.closest&&e.target.closest("[data-vsel]");if(!b)return;
+  var p=b.getAttribute("data-vsel").split("-");BT.tgt={t:"wl",i:+p[0],k:+p[1]};BT.selSeen=+p[1];
+},true);
+(function(){var d0=drawRooms;drawRooms=function(){var r=d0.apply(this,arguments);btMark();return r}})();
+/* ---- қосылу ---- */
+var btHandles=[];
+function btDrop(){btHandles.forEach(function(h){try{h&&h.remove&&h.remove()}catch(e){}});btHandles=[]}
+function btState(s,msg){
+  BT.st=s;var el=$("btSt");
+  var T={off:"Қосылмаған",busy:"Қосылып жатыр…",on:"Қосылды",err:msg||"Bluetooth қосылмады"};
+  if(el)el.textContent=T[s]||s;
+  var f=$("btFab");if(f)f.className="btfab"+(s==="on"?" on":s==="busy"?" busy":"");
+  var c=$("btConn");if(c){c.textContent=s==="on"?"Ажырату":"Қосылу";c.disabled=s==="busy"}
+  var o=$("btOther");if(o)o.hidden=!(btLS("tobe_bt_dev")&&s!=="on");
+  btMark();
+}
+async function btConnect(pick){
+  var P=btPlug();if(!P)return;
+  BT.user=false;btState("busy");
+  try{
+    var ru=!!(window.TOBE_I18N&&TOBE_I18N.lang==="ru");
+    await P.initialize({androidNeverForLocation:false,displayStrings:ru?
+      {scanning:"Поиск…",cancel:"Отмена",availableDevices:"Доступные устройства",noDeviceFound:"Устройство не найдено"}:
+      {scanning:"Іздеу…",cancel:"Болдырмау",availableDevices:"Қолжетімді құрылғылар",noDeviceFound:"Құрылғы табылмады"}});
+    var id=pick?null:btLS("tobe_bt_dev");
+    async function open(id){
+      btDrop();
+      var h1=await P.addListener("disconnected|"+id,function(){btOnDisc(id)});
+      var h2=await P.addListener("notification|"+id+"|"+BTU.S+"|"+BTU.N,function(ev){btFeed(btBytes(ev&&ev.value))});
+      btHandles=[h1,h2];
+      await P.connect({deviceId:id,timeout:10000});
+      await P.startNotifications({deviceId:id,service:BTU.S,characteristic:BTU.N});
+    }
+    if(id){try{await open(id)}catch(e){try{await P.disconnect({deviceId:id})}catch(e2){}btLS("tobe_bt_dev",null);id=null}}
+    if(!id){
+      var d=await P.requestDevice({namePrefix:"FNIRSI"});d=(d&&d.device)||d;id=d&&d.deviceId;
+      if(!id)throw new Error("no device");
+      await open(id);btLS("tobe_bt_dev",id);
+    }
+    BT.id=id;BT.tries=0;btState("on");
+    clearTimeout(BT.hs);BT.hs=setTimeout(function(){btHandshake()},1500);
+  }catch(e){
+    btDrop();btLog("ERR "+(e&&e.message||e));
+    btState(/cancel|dismiss/i.test(String(e&&e.message||e))?"off":"err");
+  }
+}
+async function btHandshake(){
+  var P=btPlug();if(!P||BT.st!=="on")return;
+  var o={deviceId:BT.id,service:BTU.S,characteristic:BTU.W,value:BT_HS};
+  try{await P.write(o)}catch(e){try{await P.writeWithoutResponse(o)}catch(e2){btLog("HS ERR "+(e2&&e2.message||e2))}}
+}
+function btOnDisc(id){
+  if(BT.id!==id)return;
+  btState("off");
+  if(!BT.user&&BT.tries<2){BT.tries++;setTimeout(function(){if(BT.st==="off"&&!BT.user)btConnect(false)},2000)}
+}
+async function btDisconnect(){
+  var P=btPlug();BT.user=true;clearTimeout(BT.hs);
+  try{if(P&&BT.id)await P.disconnect({deviceId:BT.id})}catch(e){}
+  btDrop();btState("off");
+}
+/* ---- интерфейс ---- */
+function btToast(m,warn,t){
+  var el=$("btToast");if(!el)return;
+  var h;
+  if(typeof m==="number"){
+    var lb=btLabel(t);
+    h='<b>'+(+m.toFixed(3)).toString().replace(".",",")+'</b> м'+(lb[0]?' → <span>'+lb[0]+'</span>'+(lb[1]||""):"");
+  }else h='<span>'+m+'</span>';
+  el.innerHTML=h;el.className="bttoast show"+(warn?" warn":"");
+  clearTimeout(btToast.t);btToast.t=setTimeout(function(){el.className="bttoast"},2400);
+}
+function btInit(){
+  if(!btPlug()||$("btFab"))return;
+  var css=document.createElement("style");
+  css.textContent=
+  ".btfab{position:fixed;right:12px;top:calc(112px + env(safe-area-inset-top,0px));z-index:2147482000;width:44px;height:44px;border-radius:50%;border:0;background:#1f2937;color:#fff;box-shadow:0 3px 12px rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;padding:0}body.edfull .btfab{display:flex}body:not(.edfull) .btbox{display:none!important}"+
+  ".btfab svg{width:24px;height:24px}.btfab.on{background:#16a34a}.btfab.busy{background:#d97706}"+
+  "html.viewer .btfab,html.verr .btfab{display:none!important}"+
+  ".btbox{position:fixed;left:0;right:0;bottom:0;z-index:2147482100;background:var(--card,#fff);color:var(--text,#111);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.3);padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));max-height:80vh;overflow:auto}"+
+  ".btbox[hidden]{display:none}.btbox h4{margin:0 0 8px;font-size:1rem;display:flex;justify-content:space-between;align-items:center}"+
+  ".btbox .x{border:0;background:none;font-size:1.2rem;padding:4px 8px}"+
+  ".btrow{display:flex;gap:8px;align-items:center;margin:8px 0}.btrow button{flex:1;min-height:42px;border-radius:10px}"+
+  ".btmode{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}.btmode button{min-height:40px;border-radius:10px;border:1.5px solid var(--acc,#2563eb);background:var(--card,#fff);color:var(--acc,#2563eb);font-weight:600;padding:4px 6px}"+
+  ".btmode button.on{background:var(--acc,#2563eb);color:#fff}"+
+  ".btval{font-size:2rem;font-weight:700;text-align:center;margin:6px 0}.btval small{font-size:1rem;font-weight:400}"+
+  ".btlog{white-space:pre-wrap;font:11px/1.35 monospace;background:rgba(127,127,127,.12);border-radius:8px;padding:8px;max-height:140px;overflow:auto;margin-top:8px}"+
+  ".bttoast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translate(-50%,-20px);opacity:0;pointer-events:none;z-index:2147482200;background:#16a34a;color:#fff;border-radius:999px;padding:10px 18px;font-size:1rem;transition:.2s;white-space:nowrap}"+
+  ".bttoast.show{opacity:1;transform:translate(-50%,0)}.bttoast.warn{background:#b45309}"+
+  ".btt{outline:3px solid #ff9500!important;box-shadow:0 0 0 4px rgba(255,149,0,.25)!important}";
+  document.head.appendChild(css);
+  var d=document.createElement("div");
+  d.innerHTML=
+   '<button type="button" class="btfab" id="btFab" aria-label="Лазерлік өлшегіш"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="8" width="20" height="8" rx="1.5"/><path d="M6 8v3M10 8v2M14 8v3M18 8v2"/></svg></button>'+
+   '<div class="btbox" id="btBox" hidden><h4><span>Лазерлік өлшегіш</span><button type="button" class="x" id="btX" aria-label="Жабу">✕</button></h4>'+
+   '<div>Күйі: <b id="btSt">Қосылмаған</b></div>'+
+   '<div class="btrow"><button type="button" id="btConn" class="add">Қосылу</button><button type="button" id="btOther" hidden>Басқа құрылғы</button></div>'+
+   '<div class="btmode"><button type="button" id="btM1" class="on">Таңдалған жолға</button><button type="button" id="btM2">Қабырғалар ретімен</button></div>'+
+   '<div class="btval"><span id="btVal">—</span> <small>м</small></div>'+
+   '<div style="font-size:.8rem;opacity:.7">Өлшегіште өлшеу түймесін басыңыз</div>'+
+   '<a href="#" id="btLogT" style="font-size:.8rem;display:inline-block;margin-top:8px">Журнал</a><div class="btlog" id="btLog" hidden></div></div>'+
+   '<div class="bttoast" id="btToast"></div>';
+  while(d.firstChild)document.body.appendChild(d.firstChild);
+  $("btFab").addEventListener("click",function(){var b=$("btBox");b.hidden=!b.hidden;if(!b.hidden&&BT.st==="off"&&!BT.user&&btLS("tobe_bt_dev")&&!BT.auto){BT.auto=1;btConnect(false)}});
+  $("btX").addEventListener("click",function(){$("btBox").hidden=true});
+  $("btConn").addEventListener("click",function(){if(BT.st==="on")btDisconnect();else btConnect(false)});
+  $("btOther").addEventListener("click",function(){btLS("tobe_bt_dev",null);btConnect(true)});
+  function setMode(m){BT.mode=m;btLS("tobe_bt_mode",m);$("btM1").classList.toggle("on",m==="fill");$("btM2").classList.toggle("on",m==="next")}
+  $("btM1").addEventListener("click",function(){setMode("fill")});
+  $("btM2").addEventListener("click",function(){setMode("next")});
+  $("btLogT").addEventListener("click",function(e){e.preventDefault();var l=$("btLog");l.hidden=!l.hidden;l.textContent=BT.log.slice().reverse().join("\n")});
+  if(btLS("tobe_bt_mode")==="next")setMode("next");
+  btState("off");
+  window.TOBE_BT={feed:btFeed,state:function(){return BT},apply:btApply};
+}
+btInit();
 /*CLEAN-BEGIN*/
 function cleanRoom(o){
   if(!o||typeof o!=="object")return null;
