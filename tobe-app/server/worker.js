@@ -556,13 +556,15 @@ async function adminIssue(req, env) {
   if (!DEVICE_RE.test(device)) return J({ error: "bad_device" }, 400);
   if (!(await adminOk(env, req, "issue", device))) return J({ error: "auth" }, 401);
   const t = iso(today());
+  const cur = await env.ORDERS.get("lic:" + device, "json");
+  // extend: мерзімі әлі өтпеген кілтті бүгіннен емес, қолданыстағы мерзімнен бастап ұзартады
+  const base = b.extend === true && cur && cur.exp > t ? cur.exp : t;
   let exp;
-  if (Number.isInteger(b.days) && b.days >= 1 && b.days <= 366) exp = addDays(t, b.days);
-  else if (Number.isInteger(b.months) && b.months >= 1 && b.months <= 60) exp = addMonths(t, b.months);
+  if (Number.isInteger(b.days) && b.days >= 1 && b.days <= 366) exp = addDays(base, b.days);
+  else if (Number.isInteger(b.months) && b.months >= 1 && b.months <= 60) exp = addMonths(base, b.months);
   else return J({ error: "bad_term" }, 400);
   const name = String(b.name || "").trim().slice(0, 40);
   const key = await signKey(env, { v: 1, n: name, d: device, e: exp });
-  const cur = await env.ORDERS.get("lic:" + device, "json");
   const longer = cur && cur.exp > exp;
   const paid = !!(cur && cur.paid) || !(Number.isInteger(b.days) && b.days >= 1 && b.days <= 366); // ай бойынша берілсе (қолма-қол төлем) — ақылы деп саналады, сынақ күндер — жоқ
   if (!longer) await env.ORDERS.put("lic:" + device, JSON.stringify({ key, exp, ...(paid ? { paid: true } : {}) }));
@@ -587,6 +589,34 @@ async function adminRev(req, env, action) {
   return J({ ok: true, device });
 }
 
+// Қайтарып алынған кілттерді тізімнен тазалау. rev: жазбасы САҚТАЛАДЫ (құрылғы құлыпта қала береді),
+// тек журналдағы iss: жазбалары жойылады, rev: тізімде жасырылады (metadata.h).
+async function adminPurge(req, env) {
+  let b;
+  try { b = await req.json(); } catch (e) { return J({ error: "bad_request" }, 400); }
+  const one = b && b.device ? String(b.device).toUpperCase().replace(/[^0-9A-Z]/g, "") : "";
+  if (one && !DEVICE_RE.test(one)) return J({ error: "bad_device" }, 400);
+  if (!(await adminOk(env, req, "purge", one || "-"))) return J({ error: "auth" }, 401);
+  const rl = await env.ORDERS.list({ prefix: "rev:", limit: 1000 });
+  const set = new Set(rl.keys.filter((k) => !(k.metadata && k.metadata.h)).map((k) => k.name.slice(4)).filter((d) => !one || d === one));
+  if (!set.size) return J({ ok: true, removed: 0, devices: 0 });
+  let removed = 0, cursor;
+  for (let i = 0; i < 20; i++) {
+    const l = await env.ORDERS.list({ prefix: "iss:", limit: 1000, ...(cursor ? { cursor } : {}) });
+    for (const k of l.keys) {
+      const d = (k.metadata && k.metadata.device) || k.name.split(":")[2];
+      if (set.has(d)) { await env.ORDERS.delete(k.name); removed++; }
+    }
+    if (l.list_complete !== false) break;
+    cursor = l.cursor;
+  }
+  for (const k of rl.keys) {
+    const d = k.name.slice(4);
+    if (set.has(d)) await env.ORDERS.put(k.name, "1", { metadata: { t: (k.metadata && k.metadata.t) || 0, h: 1 } });
+  }
+  return J({ ok: true, removed, devices: set.size });
+}
+
 // Қосымша осыны сұрайды: қайтарып алынған құрылғы құлыпталады
 async function deviceStatus(u, env) {
   const device = (u.searchParams.get("device") || "").toUpperCase();
@@ -596,9 +626,9 @@ async function deviceStatus(u, env) {
 
 async function adminKeys(req, env) {
   if (!(await adminOk(env, req, "keys", "-"))) return J({ error: "auth" }, 401);
-  const l = await env.ORDERS.list({ prefix: "iss:", limit: 100 });
+  const l = await env.ORDERS.list({ prefix: "iss:", limit: 300 });
   const rl = await env.ORDERS.list({ prefix: "rev:", limit: 200 });
-  const revoked = rl.keys.map((k) => ({ device: k.name.slice(4), t: (k.metadata && k.metadata.t) || 0 }));
+  const revoked = rl.keys.filter((k) => !(k.metadata && k.metadata.h)).map((k) => ({ device: k.name.slice(4), t: (k.metadata && k.metadata.t) || 0 }));
   return J({ keys: l.keys.map((k) => k.metadata).filter(Boolean), revoked });
 }
 
@@ -658,17 +688,36 @@ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeT
 function fdev(d){d=String(d||"");return d.slice(0,4)+"-"+d.slice(4)}
 async function revDev(kind,device){var q=kind==="revoke"?"Құрылғы "+fdev(device)+" кілтін қайтарып аласыз ба? Қосымша келесі байланыста құлыпталады.":"Құрылғы "+fdev(device)+" қайта рұқсат алады. Жалғастырасыз ба?";if(!confirm(q))return;
 $("rerr").textContent="";try{var j=await call("/admin/"+kind,kind,device,{device:device});if(j._s===200)loadKeys();else $("rerr").textContent=j.error==="bad_device"?"Құрылғы коды қате":"Қате ("+j._s+")"}catch(e){$("rerr").textContent="Желі қатесі"}}
+function dleft(exp){var n=new Date(),t=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate());return Math.round((Date.parse(exp+"T00:00:00Z")-t)/864e5)}
+function dtxt(exp){var d=dleft(exp);return d<0?"мерзімі өтті":d===0?"бүгін аяқталады":d+" күн қалды"}
+async function renewKey(k,o){var d=String(k.device||"");if(!confirm((k.name||"—")+" · "+fdev(d)+": "+o.l+" ұзартасыз ба?"))return;
+$("rerr").textContent="";try{var body={device:d,name:k.name||"",extend:true};if(o.days)body.days=o.days;else body.months=o.months;
+var j=await call("/admin/issue","issue",d,body);if(j._s===200){$("rerr").className="ok";$("rerr").textContent="Ұзартылды: "+j.exp+" дейін";loadKeys()}else{$("rerr").className="bad";$("rerr").textContent="Қате ("+j._s+")"}}catch(e){$("rerr").className="bad";$("rerr").textContent="Желі қатесі"}}
+async function purge(device){var q=device?"Құрылғы "+fdev(device)+" жазбасын тізімнен өшіресіз бе? Құрылғы құлыпта қала береді.":"Қайтарып алынған барлық кілттерді тізімнен тазалайсыз ба? Құрылғылар құлыпта қала береді.";if(!confirm(q))return;
+$("rerr").className="bad";$("rerr").textContent="";try{var j=await call("/admin/purge","purge",device||"-",device?{device:device}:{});if(j._s===200)loadKeys();else $("rerr").textContent="Қате ("+j._s+")"}catch(e){$("rerr").textContent="Желі қатесі"}}
 function drawKeys(a,rv){var el=$("keys");el.textContent="";var rs={};(rv||[]).forEach(function(x){rs[x.device]=1});
+var seen={};a=a.filter(function(k){var d=String(k.device||"");if(seen[d])return false;seen[d]=1;return true});
+var nr=(rv||[]).length;
+if(nr){var pb=document.createElement("button");pb.type="button";pb.style.cssText="width:100%;margin-bottom:10px;color:#ef4444";pb.textContent="Қайтарып алынғандарды тазалау ("+nr+")";pb.onclick=function(){purge("")};el.appendChild(pb)}
 if(!a.length){var p=document.createElement("p");p.className="note";p.textContent="Әзірге жоқ.";el.appendChild(p)}
-a.forEach(function(k){var c=document.createElement("div");c.className="card";var d=String(k.device||"");c.appendChild(row((k.name||"—")+" · "+fmt(k.created),fdev(d)+" · "+k.exp+" дейін"));
-var r=document.createElement("div");r.style.cssText="display:flex;gap:8px;margin-top:8px;align-items:center";
+a.forEach(function(k){var c=document.createElement("div");c.className="card";var d=String(k.device||"");var isr=!!rs[d];c.appendChild(row((k.name||"—")+" · "+fmt(k.created),fdev(d)+" · "+k.exp+" дейін"));
+if(!isr){var dl=document.createElement("div");dl.className=dleft(k.exp)<=3?"bad":"note";dl.style.marginTop="2px";dl.textContent=dtxt(k.exp);c.appendChild(dl)}
+var r=document.createElement("div");r.style.cssText="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap";
 var b=document.createElement("button");b.type="button";b.textContent="Кілтті көшіру";b.onclick=function(){cpy(k.key,b,"Кілтті көшіру")};r.appendChild(b);
-if(rs[d]){var s=document.createElement("span");s.className="bad";s.textContent="Қайтарып алынған";r.appendChild(s)}
-else{var x=document.createElement("button");x.type="button";x.className="no";x.textContent="Қайтарып алу";x.onclick=function(){revDev("revoke",d)};r.appendChild(x)}
+if(isr){var s=document.createElement("span");s.className="bad";s.textContent="Қайтарып алынған";r.appendChild(s);
+}
+else{var rn=document.createElement("button");rn.type="button";rn.className="pr";rn.textContent="Ұзарту";r.appendChild(rn);
+var x=document.createElement("button");x.type="button";x.className="no";x.textContent="Қайтарып алу";x.onclick=function(){revDev("revoke",d)};r.appendChild(x);
+var pn=document.createElement("div");pn.style.cssText="display:none;gap:6px;margin-top:8px;flex-wrap:wrap";
+[{l:"+7 күн",days:7},{l:"+1 ай",months:1},{l:"+3 ай",months:3},{l:"+12 ай",months:12}].forEach(function(o){var ob=document.createElement("button");ob.type="button";ob.textContent=o.l;ob.onclick=function(){renewKey(k,o)};pn.appendChild(ob)});
+rn.onclick=function(){pn.style.display=pn.style.display==="none"?"flex":"none"};c.appendChild(r);c.appendChild(pn);el.appendChild(c);return}
 c.appendChild(r);el.appendChild(c)});
-if(rv&&rv.length){var h=document.createElement("h1");h.style.marginTop="28px";h.textContent="Қайтарып алынған құрылғылар";el.appendChild(h);
-rv.forEach(function(x){var c=document.createElement("div");c.className="card";c.appendChild(row("Құрылғы",fdev(x.device)+(x.t?" · "+fmt(x.t):"")));
-var b=document.createElement("button");b.type="button";b.style.marginTop="8px";b.textContent="Қалпына келтіру";b.onclick=function(){revDev("unrevoke",x.device)};c.appendChild(b);el.appendChild(c)})}}
+var rest=rv||[];
+if(rest.length){var h=document.createElement("h1");h.style.marginTop="28px";h.textContent="Қайтарып алынған құрылғылар";el.appendChild(h);
+rest.forEach(function(x){var c=document.createElement("div");c.className="card";c.appendChild(row("Құрылғы",fdev(x.device)+(x.t?" · "+fmt(x.t):"")));
+var r=document.createElement("div");r.style.cssText="display:flex;gap:8px;margin-top:8px";
+var b=document.createElement("button");b.type="button";b.textContent="Қалпына келтіру";b.onclick=function(){revDev("unrevoke",x.device)};r.appendChild(b);
+var x1=document.createElement("button");x1.type="button";x1.textContent="Өшіру";x1.onclick=function(){purge(x.device)};r.appendChild(x1);c.appendChild(r);el.appendChild(c)})}}
 async function loadKeys(){if(!$("priv").value.trim())return;try{var j=await call("/admin/keys","keys","-");if(j._s===200)drawKeys(j.keys||[],j.revoked||[])}catch(e){}}
 $("tgb").onclick=async function(){var m=$("tgm");m.className="note";m.textContent="";if(!$("priv").value.trim()){m.className="bad";m.textContent="Алдымен жеке кілтті енгізіңіз";return}
 try{var j=await call("/admin/tg-setup","tgsetup","-",{});
@@ -782,6 +831,7 @@ export default {
       if (p === "/admin/keys" && req.method === "GET") return await adminKeys(req, env);
       if (p === "/admin/revoke" && req.method === "POST") return await adminRev(req, env, "revoke");
       if (p === "/admin/unrevoke" && req.method === "POST") return await adminRev(req, env, "unrevoke");
+      if (p === "/admin/purge" && req.method === "POST") return await adminPurge(req, env);
       if (p === "/status" && req.method === "GET") return await deviceStatus(u, env);
       if (p === "/claim") return await claim(u, env);
       if (p === "/restore") return await restore(u, env);
