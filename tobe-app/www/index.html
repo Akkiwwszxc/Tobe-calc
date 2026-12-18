@@ -2808,12 +2808,55 @@ var BT={st:"off",mode:"fill",tgt:null,selSeen:null,buf:[],bufT:0,last:null,lastT
 var BTU={S:"0000ee01-0000-1000-8000-00805f9b34fb",N:"0000ee02-0000-1000-8000-00805f9b34fb",W:"0000ee03-0000-1000-8000-00805f9b34fb"};
 var BT_HS="00 07 02 07 0e 00 00 00 00";
 function btLS(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}return null}
+/* Web Bluetooth (iPhone: Bluefy браузері; Android Chrome) — Capacitor плагинімен бірдей интерфейс */
+var btWebP=null;
+function btWebPlug(){
+  var nb=window.navigator&&navigator.bluetooth;if(!nb||!nb.requestDevice)return null;
+  if(btWebP)return btWebP;
+  var devs={},srv={},lis={};
+  function emit(k,v){if(lis[k])lis[k](v)}
+  async function chr(o){
+    var sv=await srv[o.deviceId].getPrimaryService(o.service);
+    return sv.getCharacteristic(o.characteristic);
+  }
+  btWebP={web:true,
+    async initialize(){},
+    async requestDevice(o){
+      var opt=o&&o.namePrefix?{filters:[{namePrefix:o.namePrefix}],optionalServices:[BTU.S]}:{acceptAllDevices:true,optionalServices:[BTU.S]};
+      var d=await navigator.bluetooth.requestDevice(opt);
+      devs[d.id]=d;return{deviceId:d.id,name:d.name||""};
+    },
+    async connect(o){
+      var d=devs[o.deviceId];if(!d)throw new Error("unknown device");
+      d.addEventListener("gattserverdisconnected",function(){emit("disconnected|"+o.deviceId,{})});
+      srv[o.deviceId]=await d.gatt.connect();
+    },
+    async disconnect(o){var d=devs[o.deviceId];try{if(d&&d.gatt&&d.gatt.connected)d.gatt.disconnect()}catch(e){}},
+    async addListener(k,f){lis[k]=f;return{remove:function(){if(lis[k]===f)delete lis[k]}}},
+    async startNotifications(o){
+      var c=await chr(o);
+      c.addEventListener("characteristicvaluechanged",function(ev){
+        var dv=ev.target.value,a=[];for(var i=0;i<dv.byteLength;i++)a.push(dv.getUint8(i));
+        emit("notification|"+o.deviceId+"|"+o.service+"|"+o.characteristic,{value:btHex(a)});
+      });
+      await c.startNotifications();
+    },
+    async write(o){var c=await chr(o),u=new Uint8Array(btBytes(o.value));
+      if(c.writeValueWithResponse)await c.writeValueWithResponse(u);else await c.writeValue(u)},
+    async writeWithoutResponse(o){var c=await chr(o),u=new Uint8Array(btBytes(o.value));
+      if(c.writeValueWithoutResponse)await c.writeValueWithoutResponse(u);else await c.writeValue(u)}
+  };
+  return btWebP;
+}
 function btPlug(){
-  var C=window.Capacitor;if(!C||!C.isNativePlatform||!C.isNativePlatform())return null;
-  if(C.getPlatform&&C.getPlatform()!=="android")return null;
-  var P=C.Plugins&&C.Plugins.BluetoothLe;
-  if(!P&&C.registerPlugin){try{P=C.registerPlugin("BluetoothLe")}catch(e){}}
-  return P||null;
+  var C=window.Capacitor;
+  if(C&&C.isNativePlatform&&C.isNativePlatform()){
+    if(C.getPlatform&&C.getPlatform()!=="android")return null;
+    var P=C.Plugins&&C.Plugins.BluetoothLe;
+    if(!P&&C.registerPlugin){try{P=C.registerPlugin("BluetoothLe")}catch(e){}}
+    return P||null;
+  }
+  return btWebPlug();
 }
 function btBytes(s){
   if(Array.isArray(s))return s.slice();
@@ -2923,7 +2966,7 @@ function btState(s,msg){
   if(el)el.textContent=T[s]||s;
   var f=$("btFab");if(f)f.className="btfab"+(s==="on"?" on":s==="busy"?" busy":"");
   var c=$("btConn");if(c){c.textContent=s==="on"?"Ажырату":"Қосылу";c.disabled=s==="busy"}
-  var o=$("btOther");if(o)o.hidden=!(btLS("tobe_bt_dev")&&s!=="on");
+  var o=$("btOther");if(o)o.hidden=!((BT.web||btLS("tobe_bt_dev"))&&s!=="on");
   btMark();
 }
 async function btConnect(pick){
@@ -2934,7 +2977,7 @@ async function btConnect(pick){
     await P.initialize({androidNeverForLocation:false,displayStrings:ru?
       {scanning:"Поиск…",cancel:"Отмена",availableDevices:"Доступные устройства",noDeviceFound:"Устройство не найдено"}:
       {scanning:"Іздеу…",cancel:"Болдырмау",availableDevices:"Қолжетімді құрылғылар",noDeviceFound:"Құрылғы табылмады"}});
-    var id=pick?null:btLS("tobe_bt_dev");
+    var id=(pick||P.web)?null:btLS("tobe_bt_dev");
     async function open(id){
       btDrop();
       var h1=await P.addListener("disconnected|"+id,function(){btOnDisc(id)});
@@ -2945,10 +2988,10 @@ async function btConnect(pick){
     }
     if(id){try{await open(id)}catch(e){try{await P.disconnect({deviceId:id})}catch(e2){}btLS("tobe_bt_dev",null);id=null}}
     if(!id){
-      var d;try{d=await P.requestDevice({namePrefix:"fnirsi"})}catch(e0){if(/cancel|dismiss/i.test(String(e0&&e0.message||e0)))throw e0;d=await P.requestDevice({})}
+      var d;try{d=await P.requestDevice(P.web&&pick?{}:{namePrefix:"fnirsi"})}catch(e0){if(/cancel|dismiss/i.test(String(e0&&e0.message||e0)))throw e0;d=await P.requestDevice({})}
       d=(d&&d.device)||d;id=d&&d.deviceId;
       if(!id)throw new Error("no device");
-      await open(id);btLS("tobe_bt_dev",id);
+      await open(id);if(!P.web)btLS("tobe_bt_dev",id);
     }
     BT.id=id;BT.tries=0;btState("on");
     clearTimeout(BT.hs);BT.hs=setTimeout(function(){btHandshake()},1500);
@@ -2965,7 +3008,7 @@ async function btHandshake(){
 function btOnDisc(id){
   if(BT.id!==id)return;
   btState("off");
-  if(!BT.user&&BT.tries<2){BT.tries++;setTimeout(function(){if(BT.st==="off"&&!BT.user)btConnect(false)},2000)}
+  if(!BT.web&&!BT.user&&BT.tries<2){BT.tries++;setTimeout(function(){if(BT.st==="off"&&!BT.user)btConnect(false)},2000)}
 }
 async function btDisconnect(){
   var P=btPlug();BT.user=true;clearTimeout(BT.hs);
@@ -3014,10 +3057,11 @@ function btInit(){
    '<a href="#" id="btLogT" style="font-size:.8rem;display:inline-block;margin-top:8px">Журнал</a><div class="btlog" id="btLog" hidden></div></div>'+
    '<div class="bttoast" id="btToast"></div>';
   while(d.firstChild)document.body.appendChild(d.firstChild);
-  $("btFab").addEventListener("click",function(){var b=$("btBox");b.hidden=!b.hidden;if(!b.hidden&&BT.st==="off"&&!BT.user&&btLS("tobe_bt_dev")&&!BT.auto){BT.auto=1;btConnect(false)}});
+  $("btFab").addEventListener("click",function(){var b=$("btBox");b.hidden=!b.hidden;if(!b.hidden&&BT.st==="off"&&!BT.user&&!BT.web&&btLS("tobe_bt_dev")&&!BT.auto){BT.auto=1;btConnect(false)}});
   $("btX").addEventListener("click",function(){$("btBox").hidden=true});
   $("btConn").addEventListener("click",function(){if(BT.st==="on")btDisconnect();else btConnect(false)});
   $("btOther").addEventListener("click",function(){btLS("tobe_bt_dev",null);btConnect(true)});
+  BT.web=!!btPlug().web;
   function setMode(m){BT.mode=m;btLS("tobe_bt_mode",m);$("btM1").classList.toggle("on",m==="fill");$("btM2").classList.toggle("on",m==="next")}
   $("btM1").addEventListener("click",function(){setMode("fill")});
   $("btM2").addEventListener("click",function(){setMode("next")});
@@ -3026,7 +3070,7 @@ function btInit(){
   btState("off");
   window.TOBE_BT={feed:btFeed,state:function(){return BT},apply:btApply};
 }
-btInit();
+btInit();window.addEventListener("load",btInit);setTimeout(btInit,1500);setTimeout(btInit,4000);
 /*CLEAN-BEGIN*/
 function cleanRoom(o){
   if(!o||typeof o!=="object")return null;
